@@ -228,7 +228,7 @@ public:
     return ec;
   }
 
-  // Set a socket option.
+  // Get a socket option.
   template <typename Option>
   asio::error_code get_option(const implementation_type&,
       Option&, asio::error_code& ec) const

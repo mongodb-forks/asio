@@ -15,6 +15,7 @@
 # pragma once
 #endif // defined(_MSC_VER) && (_MSC_VER >= 1200)
 
+#include "asio/detail/chrono.hpp"
 #include "asio/detail/config.hpp"
 #include <cstddef>
 #include <stdexcept>
@@ -305,6 +306,137 @@ public:
 
 private:
   detail::linger_type value_;
+};
+
+// Helper template for implementing timeout options.
+template <int Level, int Name>
+class timeout
+{
+public:
+  // Note that a timeout of zero means "no timeout."
+  timeout ASIO_PREVENT_MACRO_SUBSTITUTION()
+    : timeout(chrono::seconds(0))
+  {
+  }
+
+  template <typename Duration>
+  explicit timeout ASIO_PREVENT_MACRO_SUBSTITUTION(const Duration& duration)
+  {
+    *this = duration;
+  }
+
+  template <typename Duration>
+  timeout& operator=(const Duration& duration)
+  {
+    // There is an unlikely but possible corner case to consider.
+    // If `duration` is positive but smaller than the precision of `value_`,
+    // then `duration_cast` will round it down to zero. This is problematic
+    // because zero doesn't mean "time out immediately," but instead means
+    // "never time out."
+    // So, if `duration` is too small, use the smallest positive representable
+    // `value_` instead of zero.
+  #if defined(ASIO_WINDOWS)
+    if (duration > duration.zero() && duration < chrono::milliseconds(1))
+      value_ = 1;
+    else
+      value_ = duration_cast<chrono::milliseconds>(duration).count();
+  #else
+    if (duration > duration.zero() && duration < chrono::microseconds(1))
+    {
+      value_.tv_sec = 0;
+      value_.tv_usec = 1;
+    }
+    else
+    {
+      const auto seconds = duration_cast<chrono::seconds>(duration);
+      value_.tv_sec = seconds.count();
+      value_.tv_usec =
+        duration_cast<chrono::microseconds>(duration - seconds).count();
+    }
+  #endif
+    return *this;
+  }
+
+  chrono::microseconds value() const
+  {
+  #if defined(ASIO_WINDOWS)
+    return chrono::milliseconds(value_);
+  #else
+    return
+      chrono::seconds(value_.tv_sec) + chrono::microseconds(value_.tv_usec);
+  #endif
+  }
+
+  int level() const
+  {
+    return Level;
+  }
+
+  int name() const
+  {
+    return Name;
+  }
+
+  detail::timeout_type* data()
+  {
+    return &value_;
+  }
+
+  const detail::timeout_type* data() const
+  {
+    return &value_;
+  }
+
+  std::size_t size() const
+  {
+    return sizeof(value_);
+  }
+
+  template <typename Protocol>
+  int level(const Protocol&) const
+  {
+    return level();
+  }
+
+  template <typename Protocol>
+  int name(const Protocol&) const
+  {
+    return name();
+  }
+
+  template <typename Protocol>
+  detail::timeout_type* data(const Protocol&)
+  {
+    return data();
+  }
+
+  template <typename Protocol>
+  const detail::timeout_type* data(const Protocol&) const
+  {
+    return data();
+  }
+
+  template <typename Protocol>
+  std::size_t size(const Protocol&) const
+  {
+    return size();
+  }
+
+  template <typename Protocol>
+  void resize(const Protocol&, std::size_t s)
+  {
+    // Some options can be resized, some can't. Timeouts can't.
+    // `socket_ops::getsockopts` will still call `.resize` on us, but the size
+    // will always be the size we already had.
+    if (s != sizeof(value_))
+    {
+      std::length_error ex("timeout socket option resize");
+      asio::detail::throw_exception(ex);
+    }
+  }
+
+private:
+  detail::timeout_type value_;
 };
 
 } // namespace socket_option

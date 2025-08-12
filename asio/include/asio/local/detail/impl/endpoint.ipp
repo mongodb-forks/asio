@@ -64,22 +64,28 @@ void endpoint::resize(std::size_t new_size)
   }
   else if (new_size == 0)
   {
-    path_length_ = 0;
+    size_ = offsetof(asio::detail::sockaddr_un_type, sun_path);
   }
   else
   {
-    path_length_ = new_size
-      - offsetof(asio::detail::sockaddr_un_type, sun_path);
-
-    // The path returned by the operating system may be NUL-terminated.
-    if (path_length_ > 0 && data_.local.sun_path[path_length_ - 1] == 0)
-      --path_length_;
+    size_ = new_size;
   }
 }
 
 std::string endpoint::path() const
 {
-  return std::string(data_.local.sun_path, path_length_);
+  // There are three cases:
+  // 1. The path is empty.
+  // 2. The path is a non-empty null-terminated string.
+  // 3. The path begins with a null character (Linux's "abstract" addresses).
+  const auto offset = offsetof(asio::detail::sockaddr_un_type, sun_path);
+  std::size_t path_length;
+  if (size_ <= offset)
+    path_length = 0;
+  else if (size_ > offset && data_.local.sun_path[0] != '\0')
+    path_length = size_ - offset - 1; // exclude null terminator
+  else path_length = size_ - offset;
+  return std::string(data_.local.sun_path, path_length);
 }
 
 void endpoint::path(const char* p)
@@ -115,9 +121,20 @@ void endpoint::init(const char* path_name, std::size_t path_length)
   using namespace std; // For memset and memcpy.
   memset(&data_.local, 0, sizeof(asio::detail::sockaddr_un_type));
   data_.local.sun_family = AF_UNIX;
+  const auto offset = offsetof(asio::detail::sockaddr_un_type, sun_path);
   if (path_length > 0)
+  {
     memcpy(data_.local.sun_path, path_name, path_length);
-  path_length_ = path_length;
+    // Linux "abstract" addresses begin with a null byte and do not have a null
+    // terminator. File system path addresses include a null terminator.
+    if (data_.local.sun_path[0] == '\0')
+      size_ = offset + path_length;
+    else
+      size_ = offset + path_length + 1;
+  }
+  else
+    size_ = offset;
+
 }
 
 } // namespace detail

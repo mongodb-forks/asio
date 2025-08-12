@@ -52,7 +52,7 @@ public:
   // Copy constructor.
   endpoint(const endpoint& other) noexcept
     : data_(other.data_),
-      path_length_(other.path_length_)
+      size_(other.size_)
   {
   }
 
@@ -60,7 +60,7 @@ public:
   endpoint& operator=(const endpoint& other) noexcept
   {
     data_ = other.data_;
-    path_length_ = other.path_length_;
+    size_ = other.size_;
     return *this;
   }
 
@@ -79,8 +79,7 @@ public:
   // Get the underlying size of the endpoint in the native type.
   std::size_t size() const noexcept
   {
-    return path_length_
-      + offsetof(asio::detail::sockaddr_un_type, sun_path);
+    return size_;
   }
 
   // Set the underlying size of the endpoint in the native type.
@@ -117,8 +116,11 @@ private:
     asio::detail::sockaddr_un_type local;
   } data_;
 
-  // The length of the path associated with the endpoint.
-  std::size_t path_length_;
+  // The size of the address as used in functions like connect() and bind().
+  // This size includes a null terminator when path() refers to a file system
+  // path, but does not when path() refers to an "abstract address," i.e. begins
+  // with a null character.
+  std::size_t size_;
 
   // Initialise with a specified path.
   ASIO_DECL void init(const char* path, std::size_t path_length);

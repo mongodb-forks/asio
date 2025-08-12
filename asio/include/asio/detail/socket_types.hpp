@@ -90,6 +90,7 @@
 #  include <sys/sockio.h>
 # endif
 # include <signal.h>
+# include <time.h>
 #endif
 
 #include "asio/detail/push_options.hpp"
@@ -158,6 +159,8 @@ typedef int signed_size_type;
 # define ASIO_OS_DEF_SO_RCVBUF 0x1002
 # define ASIO_OS_DEF_SO_SNDLOWAT 0x1003
 # define ASIO_OS_DEF_SO_RCVLOWAT 0x1004
+# define ASIO_OS_DEF_SO_SNDTIMEO 0x1005
+# define ASIO_OS_DEF_SO_RCVTIMEO 0x1006
 # define ASIO_OS_DEF_SO_REUSEADDR 0x4
 # define ASIO_OS_DEF_TCP_NODELAY 0x1
 # define ASIO_OS_DEF_IP_MULTICAST_IF 2
@@ -247,6 +250,8 @@ struct sockaddr_un_type { u_short sun_family; char sun_path[108]; };
 # define ASIO_OS_DEF_SO_RCVBUF SO_RCVBUF
 # define ASIO_OS_DEF_SO_SNDLOWAT SO_SNDLOWAT
 # define ASIO_OS_DEF_SO_RCVLOWAT SO_RCVLOWAT
+# define ASIO_OS_DEF_SO_SNDTIMEO SO_SNDTIMEO
+# define ASIO_OS_DEF_SO_RCVTIMEO SO_RCVTIMEO
 # define ASIO_OS_DEF_SO_REUSEADDR SO_REUSEADDR
 # define ASIO_OS_DEF_TCP_NODELAY TCP_NODELAY
 # define ASIO_OS_DEF_IP_MULTICAST_IF IP_MULTICAST_IF
@@ -366,6 +371,8 @@ typedef int signed_size_type;
 # define ASIO_OS_DEF_SO_RCVBUF SO_RCVBUF
 # define ASIO_OS_DEF_SO_SNDLOWAT SO_SNDLOWAT
 # define ASIO_OS_DEF_SO_RCVLOWAT SO_RCVLOWAT
+# define ASIO_OS_DEF_SO_SNDTIMEO SO_SNDTIMEO
+# define ASIO_OS_DEF_SO_RCVTIMEO SO_RCVTIMEO
 # define ASIO_OS_DEF_SO_REUSEADDR SO_REUSEADDR
 # define ASIO_OS_DEF_TCP_NODELAY TCP_NODELAY
 # define ASIO_OS_DEF_IP_MULTICAST_IF IP_MULTICAST_IF
@@ -418,6 +425,15 @@ const int max_iov_len = 16;
 const int custom_socket_option_level = 0xA5100000;
 const int enable_connection_aborted_option = 1;
 const int always_fail_option = 2;
+
+// Winsock2 uses a DWORD number of milliseconds for timeouts, regardless of
+// whether ASIO_WINDOWS_RUNTIME is defined.
+// POSIX systems use struct timeval.
+#ifdef ASIO_WINDOWS
+typedef DWORD timeout_type;
+#else
+typedef timeval timeout_type;
+#endif
 
 } // namespace detail
 } // namespace asio

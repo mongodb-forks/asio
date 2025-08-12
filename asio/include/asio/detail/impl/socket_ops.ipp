@@ -560,7 +560,7 @@ int connect(socket_type s, const void* addr,
 }
 
 void sync_connect(socket_type s, const void* addr,
-    std::size_t addrlen, asio::error_code& ec)
+    std::size_t addrlen, int timeout_ms, asio::error_code& ec)
 {
   // Perform the connect operation.
   socket_ops::connect(s, addr, addrlen, ec);
@@ -572,8 +572,15 @@ void sync_connect(socket_type s, const void* addr,
   }
 
   // Wait for socket to become ready.
-  if (socket_ops::poll_connect(s, -1, ec) < 0)
+  int res = socket_ops::poll_connect(s, timeout_ms, ec);
+  if (res < 0)
     return;
+
+  if (res == 0)
+  {
+    ec = asio::error::timed_out;
+    return;
+  }
 
   // Get the error code from the connect operation.
   int connect_error = 0;
@@ -895,32 +902,19 @@ size_t sync_recv(socket_type s, state_type state, buf* bufs,
   }
 
   // Read some data.
-  for (;;)
+  signed_size_type bytes = socket_ops::recv(s, bufs, count, flags, ec);
+
+  // Check if operation succeeded.
+  if (bytes > 0)
+    return bytes;
+
+  // Check for EOF.
+  if ((state & stream_oriented) && bytes == 0)
   {
-    // Try to complete the operation without blocking.
-    signed_size_type bytes = socket_ops::recv(s, bufs, count, flags, ec);
-
-    // Check for EOF.
-    if ((state & stream_oriented) && bytes == 0)
-    {
-      ec = asio::error::eof;
-      return 0;
-    }
-
-    // Check if operation succeeded.
-    if (bytes >= 0)
-      return bytes;
-
-    // Operation failed.
-    if ((state & user_set_non_blocking)
-        || (ec != asio::error::would_block
-          && ec != asio::error::try_again))
-      return 0;
-
-    // Wait for socket to become ready.
-    if (socket_ops::poll_read(s, 0, -1, ec) < 0)
-      return 0;
+    ec = asio::error::eof;
   }
+
+  return 0;
 }
 
 size_t sync_recv1(socket_type s, state_type state, void* data,
@@ -940,32 +934,19 @@ size_t sync_recv1(socket_type s, state_type state, void* data,
   }
 
   // Read some data.
-  for (;;)
+  signed_size_type bytes = socket_ops::recv1(s, data, size, flags, ec);
+
+  // Check if operation succeeded.
+  if (bytes > 0)
+    return bytes;
+
+  // Check for EOF.
+  if ((state & stream_oriented) && bytes == 0)
   {
-    // Try to complete the operation without blocking.
-    signed_size_type bytes = socket_ops::recv1(s, data, size, flags, ec);
-
-    // Check for EOF.
-    if ((state & stream_oriented) && bytes == 0)
-    {
-      ec = asio::error::eof;
-      return 0;
-    }
-
-    // Check if operation succeeded.
-    if (bytes >= 0)
-      return bytes;
-
-    // Operation failed.
-    if ((state & user_set_non_blocking)
-        || (ec != asio::error::would_block
-          && ec != asio::error::try_again))
-      return 0;
-
-    // Wait for socket to become ready.
-    if (socket_ops::poll_read(s, 0, -1, ec) < 0)
-      return 0;
+    ec = asio::error::eof;
   }
+
+  return 0;
 }
 
 #if defined(ASIO_HAS_IOCP)
@@ -1510,26 +1491,9 @@ size_t sync_send(socket_type s, state_type state, const buf* bufs,
     return 0;
   }
 
-  // Read some data.
-  for (;;)
-  {
-    // Try to complete the operation without blocking.
-    signed_size_type bytes = socket_ops::send(s, bufs, count, flags, ec);
-
-    // Check if operation succeeded.
-    if (bytes >= 0)
-      return bytes;
-
-    // Operation failed.
-    if ((state & user_set_non_blocking)
-        || (ec != asio::error::would_block
-          && ec != asio::error::try_again))
-      return 0;
-
-    // Wait for socket to become ready.
-    if (socket_ops::poll_write(s, 0, -1, ec) < 0)
-      return 0;
-  }
+  // Write some data.
+  signed_size_type bytes = socket_ops::send(s, bufs, count, flags, ec);
+  return bytes > 0 ? bytes : 0;
 }
 
 size_t sync_send1(socket_type s, state_type state, const void* data,
@@ -1548,26 +1512,9 @@ size_t sync_send1(socket_type s, state_type state, const void* data,
     return 0;
   }
 
-  // Read some data.
-  for (;;)
-  {
-    // Try to complete the operation without blocking.
-    signed_size_type bytes = socket_ops::send1(s, data, size, flags, ec);
-
-    // Check if operation succeeded.
-    if (bytes >= 0)
-      return bytes;
-
-    // Operation failed.
-    if ((state & user_set_non_blocking)
-        || (ec != asio::error::would_block
-          && ec != asio::error::try_again))
-      return 0;
-
-    // Wait for socket to become ready.
-    if (socket_ops::poll_write(s, 0, -1, ec) < 0)
-      return 0;
-  }
+  // Write some data.
+  signed_size_type bytes = socket_ops::send1(s, data, size, flags, ec);
+  return bytes > 0 ? bytes : 0;
 }
 
 #if defined(ASIO_HAS_IOCP)
