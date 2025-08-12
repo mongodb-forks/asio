@@ -854,7 +854,7 @@ public:
           peer_endpoint.protocol(), ec);
       asio::detail::throw_error(ec, "connect");
     }
-    impl_.get_service().connect(impl_.get_implementation(), peer_endpoint, ec);
+    impl_.get_service().connect(impl_.get_implementation(), peer_endpoint, -1, ec);
     asio::detail::throw_error(ec, "connect");
   }
 
@@ -899,7 +899,67 @@ public:
       }
     }
 
-    impl_.get_service().connect(impl_.get_implementation(), peer_endpoint, ec);
+    impl_.get_service().connect(impl_.get_implementation(), peer_endpoint, -1, ec);
+    ASIO_SYNC_OP_VOID_RETURN(ec);
+  }
+
+  /// Connect the socket to the specified endpoint with a timeout.
+  /**
+   * This function is used to connect a socket to the specified remote endpoint.
+   * The function call will block until the connection is successfully made or
+   * an error occurs.
+   *
+   * The socket is automatically opened if it is not already open. If the
+   * connect fails, and the socket was automatically opened, the socket is
+   * not returned to the closed state.
+   *
+   * @param peer_endpoint The remote endpoint to which the socket will be
+   * connected.
+   *
+   * @param timeout The time to wait for the connection before failing.
+   * If timeout is less than zero, then an invalid_argument error will be
+   * returned. The timeout parameter is only guaranteed to be effective if the
+   * socket is in non-blocking mode. This function may block for longer
+   * than the specified timeout if the socket is in blocking mode.
+   *
+   * @param ec Set to indicate what error occurred, if any.
+   *
+   * @par Example
+   * @code
+   * asio::ip::tcp::endpoint endpoint(
+   *     asio::ip::address::from_string("1.2.3.4"), 12345);
+   * asio::ip::tcp::socket socket(my_context, endpoint.protocol());
+   * socket.nonblocking(true);
+   * asio::error_code ec;
+   * socket.connect(endpoint, std::chrono::seconds(30), ec);
+   * if (ec)
+   * {
+   *   // An error occurred.
+   * }
+   * @endcode
+   */
+  template <typename Duration>
+  ASIO_SYNC_OP_VOID connect(const endpoint_type& peer_endpoint,
+      const Duration& timeout, asio::error_code& ec)
+  {
+    if (!is_open())
+    {
+      impl_.get_service().open(impl_.get_implementation(),
+            peer_endpoint.protocol(), ec);
+      if (ec)
+      {
+        ASIO_SYNC_OP_VOID_RETURN(ec);
+      }
+    }
+
+    if (timeout < timeout.zero())
+    {
+      ec = asio::error::invalid_argument;
+      ASIO_SYNC_OP_VOID_RETURN(ec);
+    }
+    const auto ms = duration_cast<std::chrono::milliseconds>(timeout).count();
+    impl_.get_service().connect(impl_.get_implementation(), peer_endpoint, ms,
+        ec);
     ASIO_SYNC_OP_VOID_RETURN(ec);
   }
 
